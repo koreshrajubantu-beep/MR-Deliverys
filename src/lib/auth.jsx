@@ -4,7 +4,10 @@ import {
   onAuthStateChanged,
   RecaptchaVerifier,
   signInWithPhoneNumber,
-  signOut
+  signOut,
+  sendSignInLinkToEmail,
+  isSignInWithEmailLink,
+  signInWithEmailLink
 } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "./firebase";
@@ -42,6 +45,30 @@ export async function startPhoneLogin(phone, containerId = "recaptcha-container"
 
 export async function finishPhoneLogin(confirmation, otp) {
   return confirmation.confirm(otp);
+}
+
+export async function startEmailLinkLogin(email) {
+  const actionCodeSettings = {
+    url: window.location.origin,
+    handleCodeInApp: true
+  };
+
+  await sendSignInLinkToEmail(auth, email, actionCodeSettings);
+  window.localStorage.setItem("emailForSignIn", email);
+}
+
+export async function finishEmailLinkLogin(email, link = window.location.href) {
+  if (!isSignInWithEmailLink(auth, link)) {
+    throw new Error("Invalid email sign-in link");
+  }
+
+  const result = await signInWithEmailLink(auth, email, link);
+  window.localStorage.removeItem("emailForSignIn");
+  return result;
+}
+
+export function isEmailLinkLogin(link = window.location.href) {
+  return isSignInWithEmailLink(auth, link);
 }
 
 export async function logout() {
