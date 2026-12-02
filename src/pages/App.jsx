@@ -98,7 +98,7 @@ export default function App() {
   }
 
   if (loading) {
-    return <main>Loading MR Deliverys…</main>;
+    return <main>Loading MR Deliverys...</main>;
   }
 
   return (
@@ -129,11 +129,17 @@ export default function App() {
             {emailSent ? (
               <>
                 <p className="success">
-                  Sign-in link sent! Please check your email inbox.
+                  Login link sent! Please check your email inbox.
                 </p>
                 <p className="small">
-                  Open the link using this same device and browser.
+                  Open the email link using this same device and browser.
                 </p>
+                <button
+                  className="secondary"
+                  onClick={() => setEmailSent(false)}
+                >
+                  Back
+                </button>
               </>
             ) : (
               <>
@@ -172,9 +178,7 @@ export default function App() {
         ) : !profile ? (
           <div className="card">
             <h2>Welcome to MR Deliverys!</h2>
-            <p>
-              Your account is signed in, but a customer profile is not set up.
-            </p>
+            <p>Your customer profile is not set up yet.</p>
             <button onClick={createCustomerProfile}>
               Create customer profile
             </button>
@@ -272,9 +276,7 @@ function Dashboard({ user, profile }) {
 
   async function createShop() {
     try {
-      if (!shopName.trim()) {
-        throw new Error("Enter shop name.");
-      }
+      if (!shopName.trim()) throw new Error("Enter shop name.");
 
       await addDoc(collection(db, "shops"), {
         name: shopName.trim(),
@@ -293,15 +295,17 @@ function Dashboard({ user, profile }) {
 
   async function saveProduct() {
     try {
-      let image = null;
-
-      if (photo) {
-        image = await uploadProductImage(photo, user.uid);
+      if (!newProduct.name.trim()) throw new Error("Enter product name.");
+      if (!newProduct.price || Number(newProduct.price) <= 0) {
+        throw new Error("Enter a valid product price.");
       }
+
+      let image = null;
+      if (photo) image = await uploadProductImage(photo, user.uid);
 
       await addProduct({
         shopId: profile.shopId,
-        name: newProduct.name,
+        name: newProduct.name.trim(),
         price: Number(newProduct.price),
         category: newProduct.category,
         imageUrl: image?.url || "",
@@ -309,12 +313,7 @@ function Dashboard({ user, profile }) {
         ownerId: user.uid
       });
 
-      setNewProduct({
-        name: "",
-        price: "",
-        category: "food"
-      });
-
+      setNewProduct({ name: "", price: "", category: "food" });
       setPhoto(null);
       setMsg("Product added.");
     } catch (e) {
@@ -324,19 +323,18 @@ function Dashboard({ user, profile }) {
 
   async function saveAdminProduct() {
     try {
-      if (!adminProduct.shopId) {
-        throw new Error("Choose a shop.");
+      if (!adminProduct.shopId) throw new Error("Choose a shop.");
+      if (!adminProduct.name.trim()) throw new Error("Enter product name.");
+      if (!adminProduct.price || Number(adminProduct.price) <= 0) {
+        throw new Error("Enter a valid price.");
       }
 
       let image = null;
-
-      if (adminPhoto) {
-        image = await uploadProductImage(adminPhoto, user.uid);
-      }
+      if (adminPhoto) image = await uploadProductImage(adminPhoto, user.uid);
 
       await addProduct({
         shopId: adminProduct.shopId,
-        name: adminProduct.name,
+        name: adminProduct.name.trim(),
         price: Number(adminProduct.price),
         category: adminProduct.category,
         imageUrl: image?.url || "",
@@ -350,7 +348,6 @@ function Dashboard({ user, profile }) {
         price: "",
         category: "food"
       });
-
       setAdminPhoto(null);
       setMsg("Admin product added.");
     } catch (e) {
@@ -363,8 +360,7 @@ function Dashboard({ user, profile }) {
       const fn = httpsCallable(getFunctions(), "provisionAccount");
       const result = await fn(provision);
 
-      setMsg(`Account provisioned: ${result.data.uid}`);
-
+      setMsg("Account provisioned: " + result.data.uid);
       setProvision({
         phone: "+91",
         role: "shop",
@@ -378,30 +374,37 @@ function Dashboard({ user, profile }) {
 
   async function checkout() {
     try {
+      if (!address.trim()) throw new Error("Enter delivery address.");
+
       const ids = await placeSeparateShopOrders({
         customer: user,
         cart,
-        address,
+        address: address.trim(),
         paymentMethod: payment
       });
 
       setCart([]);
-      setMsg(`Placed ${ids.length} separate shop order(s).`);
+      setMsg("Placed " + ids.length + " separate shop order(s).");
     } catch (e) {
       setMsg(e.message);
     }
   }
 
-  const addCart = p => {
-    setCart(old => [
-      ...old.filter(x => x.id !== p.id),
-      {
-        ...p,
-        quantity:
-          (old.find(x => x.id === p.id)?.quantity || 0) + 1
+  function addCart(product) {
+    setCart(old => {
+      const existing = old.find(item => item.id === product.id);
+
+      if (existing) {
+        return old.map(item =>
+          item.id === product.id
+            ? { ...item, quantity: item.quantity + 1 }
+            : item
+        );
       }
-    ]);
-  };
+
+      return [...old, { ...product, quantity: 1 }];
+    });
+  }
 
   async function changeStatus(id, status) {
     try {
@@ -414,10 +417,7 @@ function Dashboard({ user, profile }) {
 
   async function assign(id, riderId) {
     try {
-      if (!riderId) {
-        throw new Error("Choose a delivery boy.");
-      }
-
+      if (!riderId) throw new Error("Choose a delivery boy.");
       await assignRider(id, riderId);
       setMsg("Rider assigned.");
     } catch (e) {
@@ -450,27 +450,25 @@ function Dashboard({ user, profile }) {
       {profile.role === "customer" && (
         <>
           <h2>Available shops</h2>
-
           <div className="grid">
-            {shops.map(s => (
-              <div className="tile" key={s.id}>
-                <h3>{s.name}</h3>
-                <span className="badge">{s.type}</span>
+            {shops.map(shop => (
+              <div className="tile" key={shop.id}>
+                <h3>{shop.name}</h3>
+                <span className="badge">{shop.type}</span>
               </div>
             ))}
           </div>
 
           <h2>Products</h2>
-
           <div className="grid">
-            {products.map(p => (
-              <div className="tile" key={p.id}>
-                {p.imageUrl && <img src={p.imageUrl} alt={p.name} />}
-                <h3>{p.name}</h3>
-                <p>₹{p.price}</p>
-                <button onClick={() => addCart(p)}>
-                  Add to cart
-                </button>
+            {products.map(product => (
+              <div className="tile" key={product.id}>
+                {product.imageUrl && (
+                  <img src={product.imageUrl} alt={product.name} />
+                )}
+                <h3>{product.name}</h3>
+                <p>₹{product.price}</p>
+                <button onClick={() => addCart(product)}>Add to cart</button>
               </div>
             ))}
           </div>
@@ -478,9 +476,11 @@ function Dashboard({ user, profile }) {
           <div className="card">
             <h2>Cart — split by shop</h2>
 
-            {cart.map(i => (
-              <p key={i.id}>
-                {i.name} × {i.quantity} — ₹{i.price * i.quantity}
+            {cart.length === 0 && <p>Your cart is empty.</p>}
+
+            {cart.map(item => (
+              <p key={item.id}>
+                {item.name} × {item.quantity} — ₹{item.price * item.quantity}
               </p>
             ))}
 
@@ -488,6 +488,7 @@ function Dashboard({ user, profile }) {
             <textarea
               value={address}
               onChange={e => setAddress(e.target.value)}
+              placeholder="Enter your full delivery address"
             />
 
             <label>Payment</label>
@@ -507,9 +508,8 @@ function Dashboard({ user, profile }) {
           </div>
 
           <h2>My orders</h2>
-
-          {orders.map(o => (
-            <OrderCard key={o.id} o={o} />
+          {orders.map(order => (
+            <OrderCard key={order.id} order={order} />
           ))}
         </>
       )}
@@ -517,7 +517,7 @@ function Dashboard({ user, profile }) {
       {profile.role === "shop" && (
         <>
           <div className="card">
-            <h2>Add product / upload photo</h2>
+            <h2>Add product</h2>
 
             <label>Product name</label>
             <input
@@ -547,7 +547,7 @@ function Dashboard({ user, profile }) {
               <option value="grocery">Grocery</option>
             </select>
 
-            <label>Product image</label>
+            <label>Product photo (optional)</label>
             <input
               type="file"
               accept="image/*"
@@ -557,42 +557,41 @@ function Dashboard({ user, profile }) {
             <button
               disabled={
                 !profile.shopId ||
-                !newProduct.name ||
+                !newProduct.name.trim() ||
                 !newProduct.price
               }
               onClick={saveProduct}
             >
-              Upload & add product
+              Add product
             </button>
           </div>
 
           <h2>My products</h2>
-
           <div className="grid">
-            {products.map(p => (
-              <div className="tile" key={p.id}>
-                {p.imageUrl && <img src={p.imageUrl} alt={p.name} />}
-                <b>{p.name}</b>
-                <p>₹{p.price}</p>
+            {products.map(product => (
+              <div className="tile" key={product.id}>
+                {product.imageUrl && (
+                  <img src={product.imageUrl} alt={product.name} />
+                )}
+                <b>{product.name}</b>
+                <p>₹{product.price}</p>
               </div>
             ))}
           </div>
 
           <h2>Shop orders</h2>
-
-          {orders.map(o => (
+          {orders.map(order => (
             <OrderCard
-              key={o.id}
-              o={o}
+              key={order.id}
+              order={order}
               actions={
                 <>
-                  <button onClick={() => changeStatus(o.id, "preparing")}>
+                  <button onClick={() => changeStatus(order.id, "preparing")}>
                     Accept / preparing
                   </button>
-
                   <button
                     className="secondary"
-                    onClick={() => changeStatus(o.id, "ready")}
+                    onClick={() => changeStatus(order.id, "ready")}
                   >
                     Ready for pickup
                   </button>
@@ -606,18 +605,16 @@ function Dashboard({ user, profile }) {
       {profile.role === "rider" && (
         <>
           <h2>Assigned deliveries</h2>
-
-          {orders.map(o => (
+          {orders.map(order => (
             <OrderCard
-              key={o.id}
-              o={o}
+              key={order.id}
+              order={order}
               actions={
                 <>
-                  <button onClick={() => changeStatus(o.id, "picked_up")}>
+                  <button onClick={() => changeStatus(order.id, "picked_up")}>
                     Picked up
                   </button>
-
-                  <button onClick={() => changeStatus(o.id, "delivered")}>
+                  <button onClick={() => changeStatus(order.id, "delivered")}>
                     Delivered
                   </button>
                 </>
@@ -630,7 +627,7 @@ function Dashboard({ user, profile }) {
       {profile.role === "admin" && (
         <>
           <div className="card">
-            <h2>Create shop record</h2>
+            <h2>Create shop</h2>
 
             <label>Shop name</label>
             <input
@@ -647,9 +644,7 @@ function Dashboard({ user, profile }) {
               <option value="grocery">Grocery shop</option>
             </select>
 
-            <button onClick={createShop}>
-              Create shop
-            </button>
+            <button onClick={createShop}>Create shop</button>
           </div>
 
           <div className="card">
@@ -692,10 +687,9 @@ function Dashboard({ user, profile }) {
                   }
                 >
                   <option value="">Choose shop</option>
-
-                  {shops.map(s => (
-                    <option value={s.id} key={s.id}>
-                      {s.name}
+                  {shops.map(shop => (
+                    <option value={shop.id} key={shop.id}>
+                      {shop.name}
                     </option>
                   ))}
                 </select>
@@ -705,6 +699,10 @@ function Dashboard({ user, profile }) {
             <button onClick={provisionAccount}>
               Create / link account
             </button>
+            <p className="small">
+              This needs the admin-only provisionAccount Cloud Function to be
+              deployed and configured.
+            </p>
           </div>
 
           <div className="card">
@@ -714,17 +712,13 @@ function Dashboard({ user, profile }) {
             <select
               value={adminProduct.shopId}
               onChange={e =>
-                setAdminProduct({
-                  ...adminProduct,
-                  shopId: e.target.value
-                })
+                setAdminProduct({ ...adminProduct, shopId: e.target.value })
               }
             >
               <option value="">Choose shop</option>
-
-              {shops.map(s => (
-                <option value={s.id} key={s.id}>
-                  {s.name}
+              {shops.map(shop => (
+                <option value={shop.id} key={shop.id}>
+                  {shop.name}
                 </option>
               ))}
             </select>
@@ -733,10 +727,7 @@ function Dashboard({ user, profile }) {
             <input
               value={adminProduct.name}
               onChange={e =>
-                setAdminProduct({
-                  ...adminProduct,
-                  name: e.target.value
-                })
+                setAdminProduct({ ...adminProduct, name: e.target.value })
               }
             />
 
@@ -745,52 +736,11 @@ function Dashboard({ user, profile }) {
               type="number"
               value={adminProduct.price}
               onChange={e =>
-                setAdminProduct({
-                  ...adminProduct,
-                  price: e.target.value
-                })
+                setAdminProduct({ ...adminProduct, price: e.target.value })
               }
             />
 
             <label>Category</label>
             <select
               value={adminProduct.category}
-              onChange={e =>
-                setAdminProduct({
-                  ...adminProduct,
-                  category: e.target.value
-                })
-              }
-            >
-              <option value="food">Food</option>
-              <option value="grocery">Grocery</option>
-            </select>
-
-            <label>Product photo</label>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={e => setAdminPhoto(e.target.files?.[0] || null)}
-            />
-
-            <button
-              disabled={
-                !adminProduct.shopId ||
-                !adminProduct.name ||
-                !adminProduct.price
-              }
-              onClick={saveAdminProduct}
-            >
-              Upload admin product
-            </button>
-          </div>
-
-          <h2>All orders — assign riders</h2>
-
-          {orders.map(o => (
-            <OrderCard
-              key={o.id}
-              o={o}
-              actions={
-                <>
-       
+         
