@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import {
   onAuthStateChanged,
@@ -37,12 +38,6 @@ export async function startPhoneLogin(phone, containerId = "recaptcha-container"
   await verifier.render();
 
   return signInWithPhoneNumber(auth, phone, verifier);
-}
-    window.recaptchaVerifier = new RecaptchaVerifier(auth, containerId, {
-      size: "invisible"
-    });
-  }
-  return signInWithPhoneNumber(auth, phone, window.recaptchaVerifier);
 }
 
 export async function finishPhoneLogin(confirmation, otp) {
