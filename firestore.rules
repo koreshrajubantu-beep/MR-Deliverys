@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function admin() { return signedIn() && me().role == "admin" && me().active == true; }
+    function activeUser() { return signedIn() && me().active == true; }
+    function shopOwner(shopId) {
+      return activeUser() && me().role == "shop" && me().shopId == shopId;
+    }
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || admin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == "customer"
+        && request.resource.data.active == true;
+      allow update: if admin() || (signedIn() && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.active == resource.data.active
+        && request.resource.data.shopId == resource.data.shopId);
+      allow delete: if admin();
+    }
+    match /shops/{shopId} {
+      allow read: if resource.data.active == true || admin() || (signedIn() && resource.data.ownerId == request.auth.uid);
+      allow create, update, delete: if admin();
+    }
+    match /products/{productId} {
+      allow read: if resource.data.active == true || admin() || shopOwner(resource.data.shopId);
+      allow create: if admin() || (activeUser() && me().role == "shop"
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.shopId == me().shopId);
+      allow update, delete: if admin() || (shopOwner(resource.data.shopId)
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.shopId == resource.data.shopId
+        && request.resource.data.ownerId == resource.data.ownerId);
+    }
+    match /orders/{orderId} {
+      allow create: if activeUser() && me().role == "customer"
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == "new"
+        && request.resource.data.riderId == null
+        && request.resource.data.keys().hasAll(["customerId","shopId","items","address","total","status","riderId","createdAt"]);
+      allow read: if admin()
+        || (activeUser() && me().role == "customer" && resource.data.customerId == request.auth.uid)
+        || (activeUser() && me().role == "shop" && resource.data.shopId == me().shopId)
+        || (activeUser() && me().role == "rider" && resource.data.riderId == request.auth.uid);
+      allow update: if admin()
+        || (activeUser() && me().role == "shop" && resource.data.shopId == me().shopId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status","updatedAt"])
+          && request.resource.data.status in ["preparing","ready"])
+        || (activeUser() && me().role == "rider" && resource.data.riderId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status","updatedAt"])
+          && request.resource.data.status in ["picked_up","out_for_delivery","delivered"]);
+      allow delete: if admin();
+    }
+  }
+}
