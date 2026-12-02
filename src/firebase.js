@@ -4,12 +4,13 @@ import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
 const config = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID
+  apiKey: "AIzaSyC_fwMoDV7rrYdtyUfUdNIHPEJhH053Rfc",
+  authDomain: "mr-deliverys.firebaseapp.com",
+  projectId: "mr-deliverys",
+  storageBucket: "mr-deliverys.firebasestorage.app",
+  messagingSenderId: "281821442035",
+  appId: "1:281821442035:web:d3648982c1aafb31672c86",
+  measurementId: "G-Y68HYTZT0W"
 };
 if (!config.apiKey || !config.projectId) {
   console.warn("Firebase config missing. Copy .env.example to .env and fill Firebase web app settings.");
