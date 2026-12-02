@@ -1,5 +1,6 @@
 
 import React, { useEffect, useState } from "react";
+
 import {
   useAuth,
   startEmailLinkLogin,
@@ -25,7 +26,6 @@ import {
 
 import {
   doc,
-  getDoc,
   setDoc,
   collection,
   addDoc,
@@ -77,6 +77,8 @@ export default function App() {
 
   async function createCustomerProfile() {
     try {
+      setErr("");
+
       await setDoc(
         doc(db, "users", user.uid),
         {
@@ -88,19 +90,24 @@ export default function App() {
         },
         { merge: true }
       );
+
       window.location.reload();
     } catch (e) {
       setErr("Profile creation failed: " + e.message);
     }
   }
 
-  if (loading) return <main>Loading MR Deliverys…</main>;
+  if (loading) {
+    return <main>Loading MR Deliverys…</main>;
+  }
 
   return (
     <>
       <header>
         <div>
-          <div className="brand">MR <span>Deliverys</span></div>
+          <div className="brand">
+            MR <span>Deliverys</span>
+          </div>
           <div className="tag">
             Food • Grocery • Jaggampeta & nearby villages
           </div>
@@ -165,7 +172,9 @@ export default function App() {
         ) : !profile ? (
           <div className="card">
             <h2>Welcome to MR Deliverys!</h2>
-            <p>Your account is signed in, but a customer profile is not set up.</p>
+            <p>
+              Your account is signed in, but a customer profile is not set up.
+            </p>
             <button onClick={createCustomerProfile}>
               Create customer profile
             </button>
@@ -251,20 +260,24 @@ function Dashboard({ user, profile }) {
     }
 
     if (profile.role === "admin") {
-      const a = watchAllOrders(setOrders);
-      const b = watchUsersByRole("rider", setRiders);
+      const stopOrders = watchAllOrders(setOrders);
+      const stopRiders = watchUsersByRole("rider", setRiders);
 
       return () => {
-        a();
-        b();
+        stopOrders();
+        stopRiders();
       };
     }
   }, [profile.role, profile.shopId, user.uid]);
 
   async function createShop() {
     try {
+      if (!shopName.trim()) {
+        throw new Error("Enter shop name.");
+      }
+
       await addDoc(collection(db, "shops"), {
-        name: shopName,
+        name: shopName.trim(),
         type: shopType,
         ownerId: user.uid,
         active: true,
@@ -296,7 +309,12 @@ function Dashboard({ user, profile }) {
         ownerId: user.uid
       });
 
-      setNewProduct({ name: "", price: "", category: "food" });
+      setNewProduct({
+        name: "",
+        price: "",
+        category: "food"
+      });
+
       setPhoto(null);
       setMsg("Product added.");
     } catch (e) {
@@ -374,7 +392,7 @@ function Dashboard({ user, profile }) {
     }
   }
 
-  const addCart = p =>
+  const addCart = p => {
     setCart(old => [
       ...old.filter(x => x.id !== p.id),
       {
@@ -383,25 +401,29 @@ function Dashboard({ user, profile }) {
           (old.find(x => x.id === p.id)?.quantity || 0) + 1
       }
     ]);
+  };
 
-  const changeStatus = async (id, status) => {
+  async function changeStatus(id, status) {
     try {
       await updateOrderStatus(id, status);
       setMsg("Order status updated.");
     } catch (e) {
       setMsg(e.message);
     }
-  };
+  }
 
-  const assign = async (id, riderId) => {
+  async function assign(id, riderId) {
     try {
-      if (!riderId) throw new Error("Choose a delivery boy.");
+      if (!riderId) {
+        throw new Error("Choose a delivery boy.");
+      }
+
       await assignRider(id, riderId);
       setMsg("Rider assigned.");
     } catch (e) {
       setMsg(e.message);
     }
-  };
+  }
 
   return (
     <>
@@ -446,7 +468,9 @@ function Dashboard({ user, profile }) {
                 {p.imageUrl && <img src={p.imageUrl} alt={p.name} />}
                 <h3>{p.name}</h3>
                 <p>₹{p.price}</p>
-                <button onClick={() => addCart(p)}>Add to cart</button>
+                <button onClick={() => addCart(p)}>
+                  Add to cart
+                </button>
               </div>
             ))}
           </div>
@@ -483,7 +507,10 @@ function Dashboard({ user, profile }) {
           </div>
 
           <h2>My orders</h2>
-          {orders.map(o => <OrderCard key={o.id} o={o} />)}
+
+          {orders.map(o => (
+            <OrderCard key={o.id} o={o} />
+          ))}
         </>
       )}
 
@@ -528,7 +555,11 @@ function Dashboard({ user, profile }) {
             />
 
             <button
-              disabled={!profile.shopId || !newProduct.name || !newProduct.price}
+              disabled={
+                !profile.shopId ||
+                !newProduct.name ||
+                !newProduct.price
+              }
               onClick={saveProduct}
             >
               Upload & add product
@@ -558,6 +589,7 @@ function Dashboard({ user, profile }) {
                   <button onClick={() => changeStatus(o.id, "preparing")}>
                     Accept / preparing
                   </button>
+
                   <button
                     className="secondary"
                     onClick={() => changeStatus(o.id, "ready")}
@@ -584,6 +616,7 @@ function Dashboard({ user, profile }) {
                   <button onClick={() => changeStatus(o.id, "picked_up")}>
                     Picked up
                   </button>
+
                   <button onClick={() => changeStatus(o.id, "delivered")}>
                     Delivered
                   </button>
@@ -614,7 +647,9 @@ function Dashboard({ user, profile }) {
               <option value="grocery">Grocery shop</option>
             </select>
 
-            <button onClick={createShop}>Create shop</button>
+            <button onClick={createShop}>
+              Create shop
+            </button>
           </div>
 
           <div className="card">
@@ -657,8 +692,11 @@ function Dashboard({ user, profile }) {
                   }
                 >
                   <option value="">Choose shop</option>
+
                   {shops.map(s => (
-                    <option value={s.id} key={s.id}>{s.name}</option>
+                    <option value={s.id} key={s.id}>
+                      {s.name}
+                    </option>
                   ))}
                 </select>
               </>
@@ -676,12 +714,18 @@ function Dashboard({ user, profile }) {
             <select
               value={adminProduct.shopId}
               onChange={e =>
-                setAdminProduct({ ...adminProduct, shopId: e.target.value })
+                setAdminProduct({
+                  ...adminProduct,
+                  shopId: e.target.value
+                })
               }
             >
               <option value="">Choose shop</option>
+
               {shops.map(s => (
-                <option value={s.id} key={s.id}>{s.name}</option>
+                <option value={s.id} key={s.id}>
+                  {s.name}
+                </option>
               ))}
             </select>
 
@@ -689,7 +733,10 @@ function Dashboard({ user, profile }) {
             <input
               value={adminProduct.name}
               onChange={e =>
-                setAdminProduct({ ...adminProduct, name: e.target.value })
+                setAdminProduct({
+                  ...adminProduct,
+                  name: e.target.value
+                })
               }
             />
 
@@ -698,7 +745,10 @@ function Dashboard({ user, profile }) {
               type="number"
               value={adminProduct.price}
               onChange={e =>
-                setAdminProduct({ ...adminProduct, price: e.target.value })
+                setAdminProduct({
+                  ...adminProduct,
+                  price: e.target.value
+                })
               }
             />
 
@@ -706,7 +756,10 @@ function Dashboard({ user, profile }) {
             <select
               value={adminProduct.category}
               onChange={e =>
-                setAdminProduct({ ...adminProduct, category: e.target.value })
+                setAdminProduct({
+                  ...adminProduct,
+                  category: e.target.value
+                })
               }
             >
               <option value="food">Food</option>
@@ -721,7 +774,11 @@ function Dashboard({ user, profile }) {
             />
 
             <button
-              disabled={!adminProduct.shopId || !adminProduct.name || !adminProduct.price}
+              disabled={
+                !adminProduct.shopId ||
+                !adminProduct.name ||
+                !adminProduct.price
+              }
               onClick={saveAdminProduct}
             >
               Upload admin product
@@ -736,33 +793,4 @@ function Dashboard({ user, profile }) {
               o={o}
               actions={
                 <>
-                  <select id={"r" + o.id} defaultValue="">
-                    <option value="">Choose rider</option>
-                    {riders.map(r => (
-                      <option value={r.id} key={r.id}>
-                        {r.phone || r.id}
-                      </option>
-                    ))}
-                  </select>
-
-                  <button
-                    onClick={() =>
-                      assign(
-                        o.id,
-                        document.getElementById("r" + o.id)?.value
-                      )
-                    }
-                  >
-                    Assign rider
-                  </button>
-                </>
-              }
-            />
-          ))}
-        </>
-      )}
-    </>
-  );
-}
-
-function Or
+       
