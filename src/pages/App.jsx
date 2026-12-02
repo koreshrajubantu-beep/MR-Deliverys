@@ -741,6 +741,103 @@ function Dashboard({ user, profile }) {
             />
 
             <label>Category</label>
+            
             <select
               value={adminProduct.category}
-         
+              onChange={e =>
+                setAdminProduct({
+                  ...adminProduct,
+                  category: e.target.value
+                })
+              }
+            >
+              <option value="food">Food</option>
+              <option value="grocery">Grocery</option>
+            </select>
+
+            <label>Product photo</label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={e => setAdminPhoto(e.target.files?.[0] || null)}
+            />
+
+            <button
+              disabled={
+                !adminProduct.shopId ||
+                !adminProduct.name ||
+                !adminProduct.price
+              }
+              onClick={saveAdminProduct}
+            >
+              Upload admin product
+            </button>
+          </div>
+
+          <h2>All orders — assign riders</h2>
+
+          {orders.map(o => (
+            <OrderCard
+              key={o.id}
+              o={o}
+              actions={
+                <>
+                  <select
+                    id={"r" + o.id}
+                    defaultValue=""
+                  >
+                    <option value="">Choose rider</option>
+                    {riders.map(r => (
+                      <option value={r.id} key={r.id}>
+                        {r.phone || r.email || r.id}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    onClick={() =>
+                      assign(
+                        o.id,
+                        document.getElementById("r" + o.id).value
+                      )
+                    }
+                  >
+                    Assign rider
+                  </button>
+                </>
+              }
+            />
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
+function OrderCard({ o, actions }) {
+  return (
+    <div className="order">
+      <b>Order {o.id}</b>
+      <span className="badge">{o.status}</span>
+
+      <p className="small">
+        Shop: {o.shopName || o.shopId} • Customer: {o.customerPhone || o.customerId}
+      </p>
+
+      {o.items?.map(i => (
+        <p key={i.productId} className="small">
+          {i.name} × {i.quantity} — ₹{i.price * i.quantity}
+        </p>
+      ))}
+
+      <b>Total ₹{o.total}</b>
+
+      {actions && (
+        <div className="row" style={{ marginTop: 10 }}>
+          {actions}
+        </div>
+      )}
+    </div>
+  );
+}
+
