@@ -30,7 +30,14 @@ export function useAuth() {
 }
 
 export async function startPhoneLogin(phone, containerId = "recaptcha-container") {
-  if (!window.recaptchaVerifier) {
+  const verifier = new RecaptchaVerifier(auth, containerId, {
+    size: "invisible"
+  });
+
+  await verifier.render();
+
+  return signInWithPhoneNumber(auth, phone, verifier);
+}
     window.recaptchaVerifier = new RecaptchaVerifier(auth, containerId, {
       size: "invisible"
     });
