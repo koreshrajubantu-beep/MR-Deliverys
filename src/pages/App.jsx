@@ -1,35 +1,768 @@
-import React,{useEffect,useState} from "react";
-import {Navigate} from "react-router-dom";
-import {useAuth,startPhoneLogin,finishPhoneLogin,logout} from "../lib/auth";
-import {watchShops,watchProducts,addProduct,uploadProductImage,placeSeparateShopOrders,watchCustomerOrders,watchShopOrders,watchAssignedOrders,watchAllOrders,watchUsersByRole,updateOrderStatus,assignRider} from "../lib/data";
-import {doc,getDoc,collection,addDoc,serverTimestamp} from "firebase/firestore";
-import {getFunctions,httpsCallable} from "firebase/functions";
-import {db} from "../lib/firebase";
 
-export default function App(){
- const {user,profile,loading}=useAuth(); const [confirmation,setConfirmation]=useState(null),[phone,setPhone]=useState("+91"),[otp,setOtp]=useState(""),[err,setErr]=useState(""),[sent,setSent]=useState(false);
- if(loading)return <main>Loading MR Deliverys…</main>;
- return <><header><div><div className="brand">MR <span>Deliverys</span></div><div className="tag">Food • Grocery • Jaggampeta & nearby villages</div></div>{user&&<button className="secondary" onClick={logout}>Log out</button>}</header><main>{!user?<div className="card" style={{maxWidth:480,margin:"35px auto"}}><span className="badge">SECURE PHONE LOGIN</span><h1>Welcome to MR Deliverys</h1><p className="muted">Sign in with your mobile number. First-time users start as customers; admin can approve shop and rider accounts.</p>{!sent?<><label>Mobile number with country code</label><input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+919876543210"/><button onClick={async()=>{try{setErr("");setConfirmation(await startPhoneLogin(phone));setSent(true)}catch(e){setErr(e.message)}}}>Send OTP</button></>:<><label>6-digit OTP</label><input value={otp} onChange={e=>setOtp(e.target.value)} placeholder="123456"/><button onClick={async()=>{try{setErr("");await finishPhoneLogin(confirmation,otp)}catch(e){setErr(e.message)}}}>Verify & sign in</button></>}<div id="recaptcha-container"></div>{err&&<p className="error">{err}</p>}<p className="small">OTP sign-in requires Firebase Phone provider and authorised domains to be configured.</p></div>:!profile?<main>Loading profile…</main>:!profile.active?<div className="card"><h2>Account paused</h2><p>Please contact MR Deliverys admin.</p></div>:<Dashboard user={user} profile={profile}/>}</main><div className="footer">© {new Date().getFullYear()} MR Deliverys</div></>;
+import React, { useEffect, useState } from "react";
+import {
+  useAuth,
+  startEmailLinkLogin,
+  finishEmailLinkLogin,
+  isEmailLinkLogin,
+  logout
+} from "../lib/auth";
+
+import {
+  watchShops,
+  watchProducts,
+  addProduct,
+  uploadProductImage,
+  placeSeparateShopOrders,
+  watchCustomerOrders,
+  watchShopOrders,
+  watchAssignedOrders,
+  watchAllOrders,
+  watchUsersByRole,
+  updateOrderStatus,
+  assignRider
+} from "../lib/data";
+
+import {
+  doc,
+  getDoc,
+  setDoc,
+  collection,
+  addDoc,
+  serverTimestamp
+} from "firebase/firestore";
+
+import { getFunctions, httpsCallable } from "firebase/functions";
+import { db } from "../lib/firebase";
+
+export default function App() {
+  const { user, profile, loading } = useAuth();
+
+  const [email, setEmail] = useState("");
+  const [emailSent, setEmailSent] = useState(false);
+  const [linkMode, setLinkMode] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    if (isEmailLinkLogin()) {
+      setLinkMode(true);
+      const savedEmail = window.localStorage.getItem("emailForSignIn");
+      if (savedEmail) setEmail(savedEmail);
+    }
+  }, []);
+
+  async function handleEmailLogin() {
+    try {
+      setErr("");
+      setBusy(true);
+
+      if (!email.trim()) {
+        throw new Error("Please enter your email address.");
+      }
+
+      if (linkMode) {
+        await finishEmailLinkLogin(email.trim());
+        setLinkMode(false);
+      } else {
+        await startEmailLinkLogin(email.trim());
+        setEmailSent(true);
+      }
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createCustomerProfile() {
+    try {
+      await setDoc(
+        doc(db, "users", user.uid),
+        {
+          uid: user.uid,
+          email: user.email || "",
+          role: "customer",
+          active: true,
+          createdAt: serverTimestamp()
+        },
+        { merge: true }
+      );
+      window.location.reload();
+    } catch (e) {
+      setErr("Profile creation failed: " + e.message);
+    }
+  }
+
+  if (loading) return <main>Loading MR Deliverys…</main>;
+
+  return (
+    <>
+      <header>
+        <div>
+          <div className="brand">MR <span>Deliverys</span></div>
+          <div className="tag">
+            Food • Grocery • Jaggampeta & nearby villages
+          </div>
+        </div>
+
+        {user && (
+          <button className="secondary" onClick={logout}>
+            Log out
+          </button>
+        )}
+      </header>
+
+      <main>
+        {!user ? (
+          <div className="card" style={{ maxWidth: 480, margin: "35px auto" }}>
+            <span className="badge">PASSWORDLESS EMAIL LOGIN</span>
+            <h1>Welcome to MR Deliverys</h1>
+
+            {emailSent ? (
+              <>
+                <p className="success">
+                  Sign-in link sent! Please check your email inbox.
+                </p>
+                <p className="small">
+                  Open the link using this same device and browser.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="muted">
+                  Sign in without a password. Enter your email address and
+                  we will send you a secure login link.
+                </p>
+
+                <label>Email address</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                />
+
+                <button
+                  disabled={busy || !email.trim()}
+                  onClick={handleEmailLogin}
+                >
+                  {busy
+                    ? "Please wait..."
+                    : linkMode
+                    ? "Complete sign in"
+                    : "Send login link"}
+                </button>
+              </>
+            )}
+
+            {err && <p className="error">{err}</p>}
+
+            <p className="small">
+              No password required. You must have access to your email inbox.
+            </p>
+          </div>
+        ) : !profile ? (
+          <div className="card">
+            <h2>Welcome to MR Deliverys!</h2>
+            <p>Your account is signed in, but a customer profile is not set up.</p>
+            <button onClick={createCustomerProfile}>
+              Create customer profile
+            </button>
+            {err && <p className="error">{err}</p>}
+          </div>
+        ) : !profile.active ? (
+          <div className="card">
+            <h2>Account paused</h2>
+            <p>Please contact MR Deliverys admin.</p>
+          </div>
+        ) : (
+          <Dashboard user={user} profile={profile} />
+        )}
+      </main>
+
+      <div className="footer">
+        © {new Date().getFullYear()} MR Deliverys
+      </div>
+    </>
+  );
 }
-function Dashboard({user,profile}){
- const [shops,setShops]=useState([]),[products,setProducts]=useState([]),[orders,setOrders]=useState([]),[riders,setRiders]=useState([]),[cart,setCart]=useState([]),[msg,setMsg]=useState("");
- useEffect(()=>watchShops(setShops),[]);
- useEffect(()=>{if(profile.role==="customer")return watchProducts(setProducts);if(profile.role==="shop"&&profile.shopId)return watchProducts(setProducts,profile.shopId)},[profile.role,profile.shopId]);
- useEffect(()=>{if(profile.role==="customer")return watchCustomerOrders(user.uid,setOrders);if(profile.role==="shop"&&profile.shopId)return watchShopOrders(profile.shopId,setOrders);if(profile.role==="rider")return watchAssignedOrders(user.uid,setOrders);if(profile.role==="admin"){const a=watchAllOrders(setOrders),b=watchUsersByRole("rider",setRiders);return()=>{a();b()}}},[profile.role,profile.shopId,user.uid]);
- const [shopName,setShopName]=useState(""),[shopType,setShopType]=useState("restaurant"),[newProduct,setNewProduct]=useState({name:"",price:"",category:"food"}),[photo,setPhoto]=useState(null),[address,setAddress]=useState(""),[payment,setPayment]=useState("cod");
- async function createShop(){try{await addDoc(collection(db,"shops"),{name:shopName,type:shopType,ownerId:user.uid,active:true,createdAt:serverTimestamp()});setMsg("Shop created. Admin review/approval may be required.");setShopName("")}catch(e){setMsg(e.message)}}
- async function saveProduct(){try{let image=null;if(photo)image=await uploadProductImage(photo,user.uid);await addProduct({shopId:profile.shopId,name:newProduct.name,price:Number(newProduct.price),category:newProduct.category,imageUrl:image?.url||"",imagePath:image?.path||"",ownerId:user.uid});setNewProduct({name:"",price:"",category:"food"});setPhoto(null);setMsg("Product added.");}catch(e){setMsg(e.message)}}
- async function saveAdminProduct(){try{if(!adminProduct.shopId)throw new Error("Choose a shop.");let image=null;if(adminPhoto)image=await uploadProductImage(adminPhoto,user.uid);await addProduct({shopId:adminProduct.shopId,name:adminProduct.name,price:Number(adminProduct.price),category:adminProduct.category,imageUrl:image?.url||"",imagePath:image?.path||"",ownerId:user.uid});setAdminProduct({shopId:"",name:"",price:"",category:"food"});setAdminPhoto(null);setMsg("Admin product added.");}catch(e){setMsg(e.message)}}
- async function provisionAccount(){try{const fn=httpsCallable(getFunctions(),"provisionAccount");const result=await fn(provision);setMsg(`Account provisioned: ${result.data.uid}. Ask them to sign in with this phone number.`);setProvision({phone:"+91",role:"shop",shopId:"",name:""});}catch(e){setMsg(e.message)}}
- async function checkout(){try{const ids=await placeSeparateShopOrders({customer:user,cart,address,paymentMethod:payment});setCart([]);setMsg(`Placed ${ids.length} separate shop order(s).`)}catch(e){setMsg(e.message)}}
- const addCart=p=>setCart(old=>[...old.filter(x=>x.id!==p.id),{...p,quantity:(old.find(x=>x.id===p.id)?.quantity||0)+1}]);
- const changeStatus=async(id,s)=>{try{await updateOrderStatus(id,s);setMsg("Order status updated.")}catch(e){setMsg(e.message)}};
- const assign=async(id,rid)=>{try{await assignRider(id,rid);setMsg("Rider assigned.")}catch(e){setMsg(e.message)}};
- return <><div className="card"><span className="badge">{profile.role.toUpperCase()}</span><h1>{profile.role==="customer"?"Food & Grocery":profile.role==="shop"?"Shop dashboard":profile.role==="rider"?"My deliveries":"Admin control centre"}</h1><p className="muted">{user.phoneNumber} • {profile.role==="shop"?(profile.shopId||"Shop not linked"):"MR Deliverys"}</p>{msg&&<p className="success">{msg}</p>}</div>
- {profile.role==="customer"&&<><h2>Available shops</h2><div className="grid">{shops.map(s=><div className="tile" key={s.id}><h3>{s.name}</h3><span className="badge">{s.type}</span></div>)}</div><h2>Products</h2><div className="grid">{products.map(p=><div className="tile" key={p.id}>{p.imageUrl&&<img src={p.imageUrl}/>}<h3>{p.name}</h3><p>₹{p.price}</p><button onClick={()=>addCart(p)}>Add to cart</button></div>)}</div><div className="card"><h2>Cart — split by shop</h2>{cart.map(i=><p key={i.id}>{i.name} × {i.quantity} — ₹{i.price*i.quantity}</p>)}<label>Delivery address</label><textarea value={address} onChange={e=>setAddress(e.target.value)}/><label>Payment</label><select value={payment} onChange={e=>setPayment(e.target.value)}><option value="cod">Cash on delivery</option></select><button disabled={!cart.length||!address.trim()} onClick={checkout}>Place separate shop orders</button></div><h2>My orders</h2>{orders.map(o=><OrderCard key={o.id} o={o}/>)}</>}
- {profile.role==="shop"&&<><div className="card"><h2>Add product / upload photo</h2><label>Product name</label><input value={newProduct.name} onChange={e=>setNewProduct({...newProduct,name:e.target.value})}/><label>Price</label><input type="number" value={newProduct.price} onChange={e=>setNewProduct({...newProduct,price:e.target.value})}/><label>Category</label><select value={newProduct.category} onChange={e=>setNewProduct({...newProduct,category:e.target.value})}><option value="food">Food</option><option value="grocery">Grocery</option></select><label>Product image</label><input type="file" accept="image/*" onChange={e=>setPhoto(e.target.files?.[0]||null)}/><button disabled={!profile.shopId||!newProduct.name||!newProduct.price} onClick={saveProduct}>Upload & add product</button></div><h2>My products</h2><div className="grid">{products.map(p=><div className="tile" key={p.id}>{p.imageUrl&&<img src={p.imageUrl}/>}<b>{p.name}</b><p>₹{p.price}</p></div>)}</div><h2>Shop orders</h2>{orders.map(o=><OrderCard key={o.id} o={o} actions={<><button onClick={()=>changeStatus(o.id,"preparing")}>Accept / preparing</button><button className="secondary" onClick={()=>changeStatus(o.id,"ready")}>Ready for pickup</button></>}/>)}</>}
- {profile.role==="rider"&&<><h2>Assigned deliveries</h2>{orders.map(o=><OrderCard key={o.id} o={o} actions={<><button onClick={()=>changeStatus(o.id,"picked_up")}>Picked up</button><button onClick={()=>changeStatus(o.id,"delivered")}>Delivered</button></>}/>)}</>}
- {profile.role==="admin"&&<><div className="card"><h2>Create shop record</h2><label>Shop name</label><input value={shopName} onChange={e=>setShopName(e.target.value)}/><label>Type</label><select value={shopType} onChange={e=>setShopType(e.target.value)}><option value="restaurant">Restaurant</option><option value="grocery">Grocery shop</option></select><button onClick={createShop}>Create shop</button><p className="small">Production account linking and approvals are controlled by the admin provisioning function, not by customer-side forms.</p></div><div className="card"><h2>Provision shop / delivery account</h2><label>Person name</label><input value={provision.name} onChange={e=>setProvision({...provision,name:e.target.value})}/><label>Phone with country code</label><input value={provision.phone} onChange={e=>setProvision({...provision,phone:e.target.value})}/><label>Account type</label><select value={provision.role} onChange={e=>setProvision({...provision,role:e.target.value})}><option value="shop">Shop owner</option><option value="rider">Delivery boy</option></select>{provision.role==="shop"&&<><label>Link to shop</label><select value={provision.shopId} onChange={e=>setProvision({...provision,shopId:e.target.value})}><option value="">Choose shop</option>{shops.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}</select></>}<button onClick={provisionAccount}>Create / link account</button><p className="small">Requires deployed admin-only Cloud Function. The person signs in using OTP on their phone.</p></div><div className="card"><h2>Admin: add product to any shop</h2><label>Shop</label><select value={adminProduct.shopId} onChange={e=>setAdminProduct({...adminProduct,shopId:e.target.value})}><option value="">Choose shop</option>{shops.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}</select><label>Product name</label><input value={adminProduct.name} onChange={e=>setAdminProduct({...adminProduct,name:e.target.value})}/><label>Price</label><input type="number" value={adminProduct.price} onChange={e=>setAdminProduct({...adminProduct,price:e.target.value})}/><label>Category</label><select value={adminProduct.category} onChange={e=>setAdminProduct({...adminProduct,category:e.target.value})}><option value="food">Food</option><option value="grocery">Grocery</option></select><label>Product photo</label><input type="file" accept="image/*" onChange={e=>setAdminPhoto(e.target.files?.[0]||null)}/><button disabled={!adminProduct.shopId||!adminProduct.name||!adminProduct.price} onClick={saveAdminProduct}>Upload admin product</button></div><h2>All orders — assign riders</h2>{orders.map(o=><OrderCard key={o.id} o={o} actions={<><select id={"r"+o.id} defaultValue=""><option value="">Choose rider</option>{riders.map(r=><option value={r.id} key={r.id}>{r.phone||r.id}</option>)}</select><button onClick={()=>assign(o.id,document.getElementById("r"+o.id).value)}>Assign rider</button></>}/>)}</>}
- </>;
+
+function Dashboard({ user, profile }) {
+  const [shops, setShops] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [riders, setRiders] = useState([]);
+  const [cart, setCart] = useState([]);
+  const [msg, setMsg] = useState("");
+
+  const [shopName, setShopName] = useState("");
+  const [shopType, setShopType] = useState("restaurant");
+
+  const [newProduct, setNewProduct] = useState({
+    name: "",
+    price: "",
+    category: "food"
+  });
+
+  const [photo, setPhoto] = useState(null);
+  const [address, setAddress] = useState("");
+  const [payment, setPayment] = useState("cod");
+
+  const [adminProduct, setAdminProduct] = useState({
+    shopId: "",
+    name: "",
+    price: "",
+    category: "food"
+  });
+
+  const [adminPhoto, setAdminPhoto] = useState(null);
+
+  const [provision, setProvision] = useState({
+    phone: "+91",
+    role: "shop",
+    shopId: "",
+    name: ""
+  });
+
+  useEffect(() => watchShops(setShops), []);
+
+  useEffect(() => {
+    if (profile.role === "customer") {
+      return watchProducts(setProducts);
+    }
+
+    if (profile.role === "shop" && profile.shopId) {
+      return watchProducts(setProducts, profile.shopId);
+    }
+  }, [profile.role, profile.shopId]);
+
+  useEffect(() => {
+    if (profile.role === "customer") {
+      return watchCustomerOrders(user.uid, setOrders);
+    }
+
+    if (profile.role === "shop" && profile.shopId) {
+      return watchShopOrders(profile.shopId, setOrders);
+    }
+
+    if (profile.role === "rider") {
+      return watchAssignedOrders(user.uid, setOrders);
+    }
+
+    if (profile.role === "admin") {
+      const a = watchAllOrders(setOrders);
+      const b = watchUsersByRole("rider", setRiders);
+
+      return () => {
+        a();
+        b();
+      };
+    }
+  }, [profile.role, profile.shopId, user.uid]);
+
+  async function createShop() {
+    try {
+      await addDoc(collection(db, "shops"), {
+        name: shopName,
+        type: shopType,
+        ownerId: user.uid,
+        active: true,
+        createdAt: serverTimestamp()
+      });
+
+      setMsg("Shop created.");
+      setShopName("");
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  async function saveProduct() {
+    try {
+      let image = null;
+
+      if (photo) {
+        image = await uploadProductImage(photo, user.uid);
+      }
+
+      await addProduct({
+        shopId: profile.shopId,
+        name: newProduct.name,
+        price: Number(newProduct.price),
+        category: newProduct.category,
+        imageUrl: image?.url || "",
+        imagePath: image?.path || "",
+        ownerId: user.uid
+      });
+
+      setNewProduct({ name: "", price: "", category: "food" });
+      setPhoto(null);
+      setMsg("Product added.");
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  async function saveAdminProduct() {
+    try {
+      if (!adminProduct.shopId) {
+        throw new Error("Choose a shop.");
+      }
+
+      let image = null;
+
+      if (adminPhoto) {
+        image = await uploadProductImage(adminPhoto, user.uid);
+      }
+
+      await addProduct({
+        shopId: adminProduct.shopId,
+        name: adminProduct.name,
+        price: Number(adminProduct.price),
+        category: adminProduct.category,
+        imageUrl: image?.url || "",
+        imagePath: image?.path || "",
+        ownerId: user.uid
+      });
+
+      setAdminProduct({
+        shopId: "",
+        name: "",
+        price: "",
+        category: "food"
+      });
+
+      setAdminPhoto(null);
+      setMsg("Admin product added.");
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  async function provisionAccount() {
+    try {
+      const fn = httpsCallable(getFunctions(), "provisionAccount");
+      const result = await fn(provision);
+
+      setMsg(`Account provisioned: ${result.data.uid}`);
+
+      setProvision({
+        phone: "+91",
+        role: "shop",
+        shopId: "",
+        name: ""
+      });
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  async function checkout() {
+    try {
+      const ids = await placeSeparateShopOrders({
+        customer: user,
+        cart,
+        address,
+        paymentMethod: payment
+      });
+
+      setCart([]);
+      setMsg(`Placed ${ids.length} separate shop order(s).`);
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  const addCart = p =>
+    setCart(old => [
+      ...old.filter(x => x.id !== p.id),
+      {
+        ...p,
+        quantity:
+          (old.find(x => x.id === p.id)?.quantity || 0) + 1
+      }
+    ]);
+
+  const changeStatus = async (id, status) => {
+    try {
+      await updateOrderStatus(id, status);
+      setMsg("Order status updated.");
+    } catch (e) {
+      setMsg(e.message);
+    }
+  };
+
+  const assign = async (id, riderId) => {
+    try {
+      if (!riderId) throw new Error("Choose a delivery boy.");
+      await assignRider(id, riderId);
+      setMsg("Rider assigned.");
+    } catch (e) {
+      setMsg(e.message);
+    }
+  };
+
+  return (
+    <>
+      <div className="card">
+        <span className="badge">{profile.role.toUpperCase()}</span>
+
+        <h1>
+          {profile.role === "customer"
+            ? "Food & Grocery"
+            : profile.role === "shop"
+            ? "Shop dashboard"
+            : profile.role === "rider"
+            ? "My deliveries"
+            : "Admin control centre"}
+        </h1>
+
+        <p className="muted">
+          {user.email || user.phoneNumber || "MR Deliverys"}
+        </p>
+
+        {msg && <p className="success">{msg}</p>}
+      </div>
+
+      {profile.role === "customer" && (
+        <>
+          <h2>Available shops</h2>
+
+          <div className="grid">
+            {shops.map(s => (
+              <div className="tile" key={s.id}>
+                <h3>{s.name}</h3>
+                <span className="badge">{s.type}</span>
+              </div>
+            ))}
+          </div>
+
+          <h2>Products</h2>
+
+          <div className="grid">
+            {products.map(p => (
+              <div className="tile" key={p.id}>
+                {p.imageUrl && <img src={p.imageUrl} alt={p.name} />}
+                <h3>{p.name}</h3>
+                <p>₹{p.price}</p>
+                <button onClick={() => addCart(p)}>Add to cart</button>
+              </div>
+            ))}
+          </div>
+
+          <div className="card">
+            <h2>Cart — split by shop</h2>
+
+            {cart.map(i => (
+              <p key={i.id}>
+                {i.name} × {i.quantity} — ₹{i.price * i.quantity}
+              </p>
+            ))}
+
+            <label>Delivery address</label>
+            <textarea
+              value={address}
+              onChange={e => setAddress(e.target.value)}
+            />
+
+            <label>Payment</label>
+            <select
+              value={payment}
+              onChange={e => setPayment(e.target.value)}
+            >
+              <option value="cod">Cash on delivery</option>
+            </select>
+
+            <button
+              disabled={!cart.length || !address.trim()}
+              onClick={checkout}
+            >
+              Place separate shop orders
+            </button>
+          </div>
+
+          <h2>My orders</h2>
+          {orders.map(o => <OrderCard key={o.id} o={o} />)}
+        </>
+      )}
+
+      {profile.role === "shop" && (
+        <>
+          <div className="card">
+            <h2>Add product / upload photo</h2>
+
+            <label>Product name</label>
+            <input
+              value={newProduct.name}
+              onChange={e =>
+                setNewProduct({ ...newProduct, name: e.target.value })
+              }
+            />
+
+            <label>Price</label>
+            <input
+              type="number"
+              value={newProduct.price}
+              onChange={e =>
+                setNewProduct({ ...newProduct, price: e.target.value })
+              }
+            />
+
+            <label>Category</label>
+            <select
+              value={newProduct.category}
+              onChange={e =>
+                setNewProduct({ ...newProduct, category: e.target.value })
+              }
+            >
+              <option value="food">Food</option>
+              <option value="grocery">Grocery</option>
+            </select>
+
+            <label>Product image</label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={e => setPhoto(e.target.files?.[0] || null)}
+            />
+
+            <button
+              disabled={!profile.shopId || !newProduct.name || !newProduct.price}
+              onClick={saveProduct}
+            >
+              Upload & add product
+            </button>
+          </div>
+
+          <h2>My products</h2>
+
+          <div className="grid">
+            {products.map(p => (
+              <div className="tile" key={p.id}>
+                {p.imageUrl && <img src={p.imageUrl} alt={p.name} />}
+                <b>{p.name}</b>
+                <p>₹{p.price}</p>
+              </div>
+            ))}
+          </div>
+
+          <h2>Shop orders</h2>
+
+          {orders.map(o => (
+            <OrderCard
+              key={o.id}
+              o={o}
+              actions={
+                <>
+                  <button onClick={() => changeStatus(o.id, "preparing")}>
+                    Accept / preparing
+                  </button>
+                  <button
+                    className="secondary"
+                    onClick={() => changeStatus(o.id, "ready")}
+                  >
+                    Ready for pickup
+                  </button>
+                </>
+              }
+            />
+          ))}
+        </>
+      )}
+
+      {profile.role === "rider" && (
+        <>
+          <h2>Assigned deliveries</h2>
+
+          {orders.map(o => (
+            <OrderCard
+              key={o.id}
+              o={o}
+              actions={
+                <>
+                  <button onClick={() => changeStatus(o.id, "picked_up")}>
+                    Picked up
+                  </button>
+                  <button onClick={() => changeStatus(o.id, "delivered")}>
+                    Delivered
+                  </button>
+                </>
+              }
+            />
+          ))}
+        </>
+      )}
+
+      {profile.role === "admin" && (
+        <>
+          <div className="card">
+            <h2>Create shop record</h2>
+
+            <label>Shop name</label>
+            <input
+              value={shopName}
+              onChange={e => setShopName(e.target.value)}
+            />
+
+            <label>Type</label>
+            <select
+              value={shopType}
+              onChange={e => setShopType(e.target.value)}
+            >
+              <option value="restaurant">Restaurant</option>
+              <option value="grocery">Grocery shop</option>
+            </select>
+
+            <button onClick={createShop}>Create shop</button>
+          </div>
+
+          <div className="card">
+            <h2>Provision shop / delivery account</h2>
+
+            <label>Person name</label>
+            <input
+              value={provision.name}
+              onChange={e =>
+                setProvision({ ...provision, name: e.target.value })
+              }
+            />
+
+            <label>Phone with country code</label>
+            <input
+              value={provision.phone}
+              onChange={e =>
+                setProvision({ ...provision, phone: e.target.value })
+              }
+            />
+
+            <label>Account type</label>
+            <select
+              value={provision.role}
+              onChange={e =>
+                setProvision({ ...provision, role: e.target.value })
+              }
+            >
+              <option value="shop">Shop owner</option>
+              <option value="rider">Delivery boy</option>
+            </select>
+
+            {provision.role === "shop" && (
+              <>
+                <label>Link to shop</label>
+                <select
+                  value={provision.shopId}
+                  onChange={e =>
+                    setProvision({ ...provision, shopId: e.target.value })
+                  }
+                >
+                  <option value="">Choose shop</option>
+                  {shops.map(s => (
+                    <option value={s.id} key={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            <button onClick={provisionAccount}>
+              Create / link account
+            </button>
+          </div>
+
+          <div className="card">
+            <h2>Admin: add product to any shop</h2>
+
+            <label>Shop</label>
+            <select
+              value={adminProduct.shopId}
+              onChange={e =>
+                setAdminProduct({ ...adminProduct, shopId: e.target.value })
+              }
+            >
+              <option value="">Choose shop</option>
+              {shops.map(s => (
+                <option value={s.id} key={s.id}>{s.name}</option>
+              ))}
+            </select>
+
+            <label>Product name</label>
+            <input
+              value={adminProduct.name}
+              onChange={e =>
+                setAdminProduct({ ...adminProduct, name: e.target.value })
+              }
+            />
+
+            <label>Price</label>
+            <input
+              type="number"
+              value={adminProduct.price}
+              onChange={e =>
+                setAdminProduct({ ...adminProduct, price: e.target.value })
+              }
+            />
+
+            <label>Category</label>
+            <select
+              value={adminProduct.category}
+              onChange={e =>
+                setAdminProduct({ ...adminProduct, category: e.target.value })
+              }
+            >
+              <option value="food">Food</option>
+              <option value="grocery">Grocery</option>
+            </select>
+
+            <label>Product photo</label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={e => setAdminPhoto(e.target.files?.[0] || null)}
+            />
+
+            <button
+              disabled={!adminProduct.shopId || !adminProduct.name || !adminProduct.price}
+              onClick={saveAdminProduct}
+            >
+              Upload admin product
+            </button>
+          </div>
+
+          <h2>All orders — assign riders</h2>
+
+          {orders.map(o => (
+            <OrderCard
+              key={o.id}
+              o={o}
+              actions={
+                <>
+                  <select id={"r" + o.id} defaultValue="">
+                    <option value="">Choose rider</option>
+                    {riders.map(r => (
+                      <option value={r.id} key={r.id}>
+                        {r.phone || r.id}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    onClick={() =>
+                      assign(
+                        o.id,
+                        document.getElementById("r" + o.id)?.value
+                      )
+                    }
+                  >
+                    Assign rider
+                  </button>
+                </>
+              }
+            />
+          ))}
+        </>
+      )}
+    </>
+  );
 }
-function OrderCard({o,actions}){return <div className="order"><b>Order {o.id}</b> <span className="badge">{o.status}</span><p className="small">Shop: {o.shopName||o.shopId} • Customer: {o.customerPhone||o.customerId}</p>{o.items?.map(i=><p key={i.productId} className="small">{i.name} × {i.quantity} — ₹{i.price*i.quantity}</p>)}<b>Total ₹{o.total}</b>{actions&&<div className="row" style={{marginTop:10}}>{actions}</div>}</div>}
+
+function Or
